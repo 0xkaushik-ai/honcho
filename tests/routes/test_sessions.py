@@ -634,6 +634,37 @@ def test_clone_session_with_cutoff(
     assert "id" in data
 
 
+def test_clone_session_with_unknown_cutoff_names_the_message(
+    client: TestClient, sample_data: tuple[Workspace, Peer]
+):
+    """A bad cutoff 404s about the message, not about a session that exists."""
+    test_workspace, test_peer = sample_data
+    base = f"/v3/workspaces/{test_workspace.name}/sessions"
+    session_id, other_session_id = str(generate_nanoid()), str(generate_nanoid())
+    for sid in (session_id, other_session_id):
+        response = client.post(base, json={"id": sid, "peers": {test_peer.name: {}}})
+        assert response.status_code in [200, 201]
+    response = client.post(
+        f"{base}/{other_session_id}/messages",
+        json={"messages": [{"content": "elsewhere", "peer_id": test_peer.name}]},
+    )
+    assert response.status_code == 201
+    other_message_id = response.json()[0]["id"]
+
+    for cutoff in ("no-such-message", other_message_id):
+        response = client.post(
+            f"{base}/{session_id}/clone", params={"message_id": cutoff}
+        )
+        assert response.status_code == 404
+        detail = response.json()["detail"]
+        assert "Message not found" in detail
+        assert detail != "Session not found"
+
+    response = client.post(f"{base}/no-such-session/clone")
+    assert response.status_code == 404
+    assert "session not found" in response.json()["detail"].lower()
+
+
 def test_add_peers_to_session(client: TestClient, sample_data: tuple[Workspace, Peer]):
     test_workspace, test_peer = sample_data
     # Create another peer
