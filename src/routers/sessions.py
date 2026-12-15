@@ -516,8 +516,10 @@ async def clone_session(
         logger.debug("Session %s cloned successfully", session_id)
         return cloned_session
     except ValueError as e:
+        # crud raises ValueError only for a cutoff message that is missing or in
+        # another session; a missing session is already a ResourceNotFoundException.
         logger.warning(f"Failed to clone session {session_id}: {str(e)}")
-        raise ResourceNotFoundException("Session not found") from e
+        raise ResourceNotFoundException(str(e)) from e
 
 
 @router.post(
